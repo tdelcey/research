@@ -22,4 +22,18 @@ p <- documents %>%
   theme_article_custom() 
 
 print(p)
+
+# in color 
+
+# p_color <- p + scale_fill_brewer(palette = "Set2")
+
+# ggsave(
+#  plot = p_color,
+#  filename = "figure_1_documents_distribution_color.png",
+#  path = here::here("revue_economique", "figures"),
+#  width = 9,
+#  height = 6
+# )
+
+
 ```

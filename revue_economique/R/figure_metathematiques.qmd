@@ -86,5 +86,14 @@ p <- meta_gamma_mean_year %>%
   theme_light(base_size = 14) 
 
 print(p)
+
+
+# in color 
+
+# p_color <- p + scale_fill_manual(values = manual_color)
+
+# ggsave(here(figures_path, "figure_5_metatopics_color.png"), 
+#            p_color, width = 9, height = 5)
+
 ```
 

@@ -70,7 +70,6 @@ saveRDS(beta, here(private_data_path, "beta.rds"))
 #| fig.height: 10
 #| fig.width: 20
 
-
 gamma <- readRDS(here(private_data_path, "gamma.rds"))
 
 beta <- readRDS(here(private_data_path, "beta.rds"))

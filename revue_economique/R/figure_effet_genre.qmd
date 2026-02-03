@@ -81,4 +81,19 @@ print(p_pos)
 print(p_neg)
 print(p_ns)
 
+
+# add a patchwork layout
+
+library(patchwork)
+
+
+p_s <- p_pos + p_neg +
+  # plot in two lines
+  plot_layout(ncol = 2)
+
+# save 
+
+ggsave(here::here(figures_path, "figure_9_gender_both_effect.png"), p_s, width = 19, height = 9)
+
+
 ```
