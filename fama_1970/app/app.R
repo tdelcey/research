@@ -88,12 +88,12 @@ ui <- fluidPage(
             class = "panel-note",
             "This tab allows you to explore different time window lengths for the dynamic analysis."
           ),
-          selectInput(
+          radioButtons(
             "dynamic_window",
             "Window length",
             choices = c("10", "15", "20"),
             selected = "15",
-            width = "200px"
+            inline = TRUE
           )
         ),
         modules_fama_network_ui("window_select", mode = "dynamic")
