@@ -65,6 +65,17 @@ graph_with_cluster <- add_clusters(
 #' `saveRDS(graph_with_cluster, here(clean_data_path, "graph_with_cluster.rds"))`
 #' `graph_with_cluster <- readRDS(here(clean_data_path, "graph_with_cluster.rds"))`
 
+# add node roles (Guimera-Amaral) right after clustering
+graph_with_roles <- add_node_roles(
+  graph_with_cluster,
+  module_col = "dynamic_cluster_leiden",
+  weight_col = "weight",
+  z_threshold = 2.5
+)
+
+#' `saveRDS(graph_with_roles, here(clean_data_path, "graph_with_roles"))`
+#' `graph_with_roles <- readRDS(here(clean_data_path, "graph_with_roles.rds"))`
+
 #### color ####
 
 ### set a palette of color
@@ -98,7 +109,7 @@ df_color <- cluster_label %>% distinct(dynamic_cluster_leiden, color)
 # color graphs
 
 graph_with_color <- networkflow::color_networks(
-  graph_with_cluster,
+  graph_with_roles,
   column_to_color = "dynamic_cluster_leiden",
   color = df_color
 )
@@ -246,9 +257,131 @@ saveRDS(
 saveRDS(gg_interactive, here(app_path, "graph_all_period.rds"))
 
 
-# analysis of clusters
+# same graph but colored by field
 
-graph_with_color <- readRDS(here(clean_data_path, "graph_with_color.rds"))
+#' load if necessary
+#' `graph_with_color <- readRDS(here(clean_data_path, "graph_with_color.rds"))`
+
+# list_journal <- xlsx::read.xlsx(
+#   here(clean_data_path, "list_journal.xlsx"),
+#   sheetIndex = 1
+# )
+
+# field_palette <- c(
+#   "Economics" = "#2171b5",
+#   "Finance" = "#a63603",
+#   "Management" = "#B8860B",
+#   "Law" = "#31a354",
+#   "Others" = "#bdbdbd"
+# )
+
+# nodes_field <- graph_with_color %>%
+#   activate(nodes) %>%
+#   as_tibble() %>%
+#   left_join(list_journal, by = "journal") %>%
+#   mutate(
+#     field = ifelse(
+#       !str_detect(field, "Economics|Finance|Management|Law"),
+#       "Others",
+#       field
+#     ),
+#     field_color = field_palette[field]
+#   )
+
+# graph_with_field <- graph_with_color %>%
+#   activate(nodes) %>%
+#   left_join(
+#     nodes_field %>% select(source_id, field, field_color),
+#     by = "source_id"
+#   )
+
+# labels_xy_field <- graph_with_field %>%
+#   activate(nodes) %>%
+#   as_tibble() %>%
+#   group_by(dynamic_cluster_leiden) %>%
+#   summarise(
+#     label_x = mean(x),
+#     label_y = mean(y),
+#     cluster_label = first(cluster_label),
+#     field = names(sort(table(field), decreasing = TRUE))[1],
+#     .groups = "drop"
+#   ) %>%
+#   filter(cluster_label != "Varia") %>%
+#   mutate(field_color = field_palette[field])
+
+# gg_field <- ggraph(graph_with_field, "manual", x = x, y = y) +
+#   geom_edge_arc0(
+#     aes(width = weight),
+#     color = "grey80",
+#     alpha = 0.4,
+#     strength = 0.2,
+#     show.legend = FALSE
+#   ) +
+#   scale_edge_width_continuous(range = c(0.1, 0.8)) +
+#   geom_point_interactive(
+#     aes(
+#       x = x,
+#       y = y,
+#       fill = field_color,
+#       tooltip = paste0(title, "-", first_author, "-", year),
+#       data_id = source_id
+#     ),
+#     size = 1.8,
+#     pch = 21,
+#     alpha = 0.7,
+#     show.legend = FALSE
+#   ) +
+#   scale_fill_identity() +
+#   theme_void()
+
+# nodes_df <- graph_with_field %>%
+#   activate(nodes) %>%
+#   as_tibble() %>%
+#   filter(!is.na(meta_cluster)) %>%
+#   group_by(meta_cluster) %>%
+#   mutate(
+#     cx = mean(x),
+#     cy = mean(y),
+#     dist_to_center = sqrt((x - cx)^2 + (y - cy)^2),
+#     q90 = quantile(dist_to_center, 0.9)
+#   ) %>%
+#   filter(dist_to_center <= q90)
+
+# gg_hull_field <- gg_field +
+#   geom_mark_hull(
+#     data = nodes_df,
+#     aes(x = x, y = y, group = meta_cluster, label = meta_cluster),
+#     concavity = 50,
+#     alpha = 0.2,
+#     fill = "grey90",
+#     colour = "grey40"
+#   )
+
+# gg_label_field <- gg_hull_field +
+#   geom_label_repel(
+#     data = labels_xy_field,
+#     aes(
+#       x = label_x,
+#       y = label_y,
+#       fill = field_color,
+#       label = cluster_label
+#     ),
+#     alpha = 0.8,
+#     size = 5,
+#     fontface = "bold"
+#   )
+
+# ggsave(
+#   paste0("coupling_static_field.jpg"),
+#   device = "jpg",
+#   plot = gg_label_field,
+#   path = here(project_path, "image"),
+#   width = 8 * 1.5,
+#   height = 4.5 * 1.5,
+#   dpi = 300
+# )
+
+# analysis of clusters
 
 data <- graph_with_color %>%
   activate(nodes) %>%
@@ -282,7 +415,9 @@ summary_table <- data %>%
   summarise(
     n_nodes = n_distinct(source_id),
     min_year = min(year, na.rm = TRUE),
-    max_year = max(year, na.rm = TRUE)
+    max_year = max(year, na.rm = TRUE),
+    share_central = mean(is_central, na.rm = TRUE),
+    share_connector = mean(is_connector, na.rm = TRUE)
   ) %>%
   left_join(tfidf_words, by = "dynamic_cluster_leiden") %>%
   left_join(tfidf_journals, by = "dynamic_cluster_leiden") %>%

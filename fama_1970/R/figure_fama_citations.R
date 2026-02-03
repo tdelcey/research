@@ -26,6 +26,12 @@ data_plot <- data_summary %>%
   count(review, Annee_Bibliographique) %>%
   mutate(total = sum(n))
 
+label_data <- data_plot %>%
+  group_by(review) %>%
+  filter(Annee_Bibliographique == max(Annee_Bibliographique)) %>%
+  ungroup() %>%
+  mutate(label_x = Annee_Bibliographique + 0.5)
+
 
 # Plotting the data
 
@@ -40,6 +46,19 @@ gg <- data_plot %>%
     ),
     size = 2
   ) +
+  geom_label_repel(
+    data = label_data,
+    aes(
+      x = label_x,
+      y = n,
+      label = review,
+      color = review
+    ),
+    hjust = 0,
+    size = 4,
+    label.size = 0.2,
+    show.legend = FALSE
+  ) +
   scale_color_manual(
     name = "",
     values = c(
@@ -48,9 +67,12 @@ gg <- data_plot %>%
       "Fama (1998)" = "#fee391"
     )
   ) +
+  # increase x axis limits to make space for labels
+  scale_x_continuous(limits = c(1970, 2015)) +
   labs(x = "", y = "Number of citations", color = "") +
   labs(color = "", shape = "") +
-  theme_light(base_size = 16)
+  theme_light(base_size = 16) +
+  theme(legend.position = "none")
 
 # Save the plot
 ggsave(
