@@ -15,8 +15,16 @@ library(shinycssloaders)
 
 # ---- Modules ----
 
+local_modules <- here::here("fama_1970", "app", "modules")
+deployed_modules <- here::here("modules")
+modules_dir <- if (dir.exists(local_modules)) {
+  local_modules
+} else {
+  deployed_modules
+}
+
 list_files_modules <- list.files(
-  here::here("fama_1970", "app", "modules"),
+  modules_dir,
   pattern = "*.R",
   full.names = TRUE,
   recursive = TRUE

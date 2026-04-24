@@ -538,12 +538,15 @@ add_node_roles <- function(
   weight_col = "weight",
   z_threshold = 2.5
 ) {
+  # Check if the module column exists in the node data
   if (
     !module_col %in%
       names(graph %>% tidygraph::activate(nodes) %>% dplyr::as_tibble())
   ) {
     cli::cli_abort("Column {.field {module_col}} is missing from node data.")
   }
+
+  # use name col as variable in dplyr
   module_sym <- rlang::sym(module_col)
 
   nodes_tbl <- graph %>%
@@ -554,9 +557,9 @@ add_node_roles <- function(
 
   edges_tbl <- graph %>%
     tidygraph::activate(edges) %>%
-    dplyr::as_tibble() %>%
     dplyr::as_tibble()
 
+  # checking for from and to columns in edges data
   from_col <- if ("from" %in% names(edges_tbl)) {
     "from"
   } else if (".from" %in% names(edges_tbl)) {
@@ -579,18 +582,17 @@ add_node_roles <- function(
       .to = as.integer(.data[[to_col]])
     )
 
-  if (!weight_col %in% names(edges_tbl)) {
-    edges_tbl$..weight <- 1
-  } else {
-    edges_tbl$..weight <- edges_tbl[[weight_col]]
-  }
+  # checking for weight column in edges data
+  edges_tbl$..weight <- edges_tbl[[weight_col]]
 
+  # join nodes id to edges to get module information for both ends of the edges
   edges_tbl <- edges_tbl %>%
     dplyr::left_join(nodes_tbl, by = c(".from" = ".node_id")) %>%
     dplyr::rename(module_from = module) %>%
     dplyr::left_join(nodes_tbl, by = c(".to" = ".node_id")) %>%
     dplyr::rename(module_to = module)
 
+  # long format of edges to compute indicators
   edges_long <- dplyr::bind_rows(
     edges_tbl %>%
       dplyr::transmute(
@@ -608,19 +610,25 @@ add_node_roles <- function(
       )
   )
 
+  # for each node, compute k_i
+  # that is the total number of edges of node i
   k_i <- edges_long %>%
     dplyr::group_by(node_id) %>%
     dplyr::summarise(k_i = sum(w), .groups = "drop")
 
+  # for each node and each module, compute k_is
+  # that is the number of edges from node i to nodes in module s
   k_is <- edges_long %>%
     dplyr::group_by(node_id, module_to) %>%
     dplyr::summarise(k_is = sum(w), .groups = "drop")
 
+  # compute ki_s for the same module (kappa)
   kappa <- edges_long %>%
     dplyr::filter(module_to == module_from) %>%
     dplyr::group_by(node_id) %>%
     dplyr::summarise(kappa = sum(w), .groups = "drop")
 
+  # join everything to nodes table
   roles_tbl <- nodes_tbl %>%
     dplyr::left_join(k_i, by = c(".node_id" = "node_id")) %>%
     dplyr::left_join(kappa, by = c(".node_id" = "node_id")) %>%
@@ -629,6 +637,7 @@ add_node_roles <- function(
       kappa = tidyr::replace_na(kappa, 0)
     )
 
+  # compute the participation coefficient for each node
   participation_tbl <- k_is %>%
     dplyr::group_by(node_id) %>%
     dplyr::summarise(
@@ -636,10 +645,13 @@ add_node_roles <- function(
       .groups = "drop"
     )
 
+  # join participation coefficient to roles table
   roles_tbl <- roles_tbl %>%
     dplyr::left_join(participation_tbl, by = c(".node_id" = "node_id")) %>%
+    # if a node has no edges, its participation coefficient is 0
     dplyr::mutate(participation = tidyr::replace_na(participation, 0))
 
+  # we now compute the within-module degree z-score for each node, which is the number of edges within the same module (kappa) standardized by the mean and standard deviation of kappa for all nodes in the same module
   roles_tbl <- roles_tbl %>%
     dplyr::group_by(module) %>%
     dplyr::mutate(
@@ -651,22 +663,30 @@ add_node_roles <- function(
         (kappa - kappa_mean) / kappa_sd
       )
     ) %>%
-    dplyr::ungroup() %>%
+    dplyr::ungroup()
+
+  # we can now classify the nodes into 7 roles following Guimerà and Amaral (2005)
+  roles_tbl <- roles_tbl %>%
     dplyr::mutate(
       role_ga = dplyr::case_when(
+        # classify hubs first
         within_module_z >= z_threshold &
           participation < 0.30 ~ "R5 provincial hub",
         within_module_z >= z_threshold &
           participation < 0.75 ~ "R6 connector hub",
         within_module_z >= z_threshold ~ "R7 kinless hub",
+        # the rest of the nodes are non-hubs and are classified
+        # into 4 roles based on their participation coefficient
         participation < 0.05 ~ "R1 ultra-peripheral",
         participation < 0.62 ~ "R2 peripheral",
         participation < 0.80 ~ "R3 non-hub connector",
         TRUE ~ "R4 non-hub kinless"
       ),
+      # compute dummy variable to compute average indicators for each cluster later
       is_central = within_module_z >= z_threshold,
       is_connector = participation >= 0.62
     ) %>%
+    # select only the columns we need to join back to the graph
     dplyr::select(
       .node_id,
       within_module_degree = kappa,
@@ -677,6 +697,7 @@ add_node_roles <- function(
       is_connector
     )
 
+  # final join to the graph
   graph %>%
     tidygraph::activate(nodes) %>%
     dplyr::mutate(.node_id = dplyr::row_number()) %>%
